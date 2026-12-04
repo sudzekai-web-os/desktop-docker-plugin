@@ -1,7 +1,7 @@
 {
   "id": "linctrl.docker",
-  "name": "Docker",
-  "summary": "Контейнеры, образы и сведения о Docker Engine.",
-  "apiVersion": 1,
-  "entry": "Main.qml"
+  "title": "Docker",
+  "description": "Контейнеры, образы, сети, тома и состояние Docker Engine.",
+  "entryPoint": "Main.qml",
+  "icon": ""
 }

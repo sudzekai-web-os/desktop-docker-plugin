@@ -3,7 +3,7 @@
 .import "DockerReports.js" as Report
 
 function action(title, request, options) {
-    return Object.assign({ title, request }, options || {})
+    return Object.assign({ title, request, readOnly: !!options?.report && !options?.fields && !options?.confirm && !options?.refresh }, options || {})
 }
 
 function container(id, name, state) {

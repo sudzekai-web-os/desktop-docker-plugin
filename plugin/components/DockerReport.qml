@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
-import linctrl
+import linctrl_desktop
 
 ScrollView {
     id: root
@@ -12,16 +12,17 @@ ScrollView {
 
     ColumnLayout {
         id: report
-        width: parent.width
+        width: root.availableWidth
         spacing: 9
 
         AppText { visible: root.rows.length === 0; text: "Нет данных" }
         Repeater {
             model: root.rows
-            delegate: DockerField {
+            delegate: AppCard {
+                id: card
                 required property var modelData
-                label: modelData.label
-                value: modelData.value
+                Layout.fillWidth: true
+                contentItem: DockerField { label: card.modelData.label; value: card.modelData.value }
             }
         }
     }

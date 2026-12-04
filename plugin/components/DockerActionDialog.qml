@@ -1,26 +1,29 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
-import linctrl
+import linctrl_desktop
 import "../api"
 
 AppDialog {
     id: root
+    property var webClient: null
 
     readonly property bool working: request.busy
     property var operation: null
     property var reportRows: null
     signal completed()
 
-    preferredWidth: 620
+    width: 620
     busy: request.busy
 
-    DockerClient { id: request }
+    DockerClient { id: request; webClient: root.webClient }
+
+    onVisibleChanged: if (!visible) request.cancel()
 
     Timer {
         interval: 3000
         repeat: true
-        running: root.opened && root.operation?.live === true
+        running: root.visible && root.operation?.live === true
         onTriggered: if (!request.busy) root.submit()
     }
 
@@ -28,6 +31,7 @@ AppDialog {
         if (request.busy)
             return
 
+        if (!action.readOnly && webClient?.server?.session.role !== "Administrator") return;
         operation = action
         title = action.title
         reportRows = null
@@ -52,7 +56,7 @@ AppDialog {
 
         try {
             const command = operation.request(input)
-            request.send(command.method, command.path, command.body || {}, data => {
+            request.send(command.method, command.path, command.body ?? null, data => {
                 if (operation.report)
                     reportRows = operation.report(data)
                 else
@@ -65,13 +69,15 @@ AppDialog {
         }
     }
 
-    contentItem: ColumnLayout {
+    ColumnLayout {
+        Layout.fillWidth: true
         spacing: 8
 
         AppText {
             Layout.fillWidth: true
             visible: root.reportRows === null && !!root.operation?.confirm
             text: root.operation?.confirm || ""
+            wrapMode: Text.Wrap
             textFormat: Text.PlainText
         }
 
@@ -94,7 +100,7 @@ AppDialog {
                     model: field.modelData.choices || []
                     enabled: !request.busy
                 }
-                AppField {
+                AppTextInput {
                     id: shortValue
                     Layout.fillWidth: true
                     visible: !field.modelData.choices && !field.modelData.multiline
@@ -111,7 +117,9 @@ AppDialog {
                         id: longValue
                         text: field.modelData.value || ""
                         enabled: !request.busy
-                        color: Theme.palette.ink
+                        textFormat: TextEdit.PlainText
+                        selectByMouse: true
+                        color: Styles.currentTheme.foregroundColor
                         wrapMode: TextEdit.Wrap
                         background: AppCard {}
                     }
@@ -129,25 +137,26 @@ AppDialog {
             Layout.fillWidth: true
             visible: request.error !== "" || request.busy
             text: request.busy ? "Выполняется запрос…" : request.error
+            wrapMode: Text.Wrap
             textFormat: Text.PlainText
-            color: request.busy ? Theme.palette.muted : Theme.palette.accent
+            color: request.busy ? Styles.currentTheme.text.muted.color : Styles.currentTheme.primaryColor
         }
 
-        RowLayout {
-            Layout.alignment: Qt.AlignRight
+    }
+    bottomAreaContent: RowLayout {
+        Layout.alignment: Qt.AlignRight
 
-            DefaultButton {
-                text: root.reportRows !== null || (!root.operation?.confirm && values.count === 0) ? "Закрыть" : "Отмена"
-                enabled: !request.busy
-                onClicked: root.close()
-            }
-            DefaultButton {
-                text: root.operation?.button || "Выполнить"
-                primary: true
-                visible: root.reportRows === null && (!!root.operation?.confirm || values.count > 0)
-                enabled: !request.busy
-                onClicked: root.submit()
-            }
+        AppButton {
+            text: root.reportRows !== null || (!root.operation?.confirm && values.count === 0) ? "Закрыть" : "Отмена"
+            enabled: !request.busy
+            onClicked: root.close()
+        }
+        AppButton {
+            text: root.operation?.button || "Выполнить"
+            elementStyle: root.operation?.button === "Удалить" ? Styles.currentTheme.button.danger : Styles.currentTheme.button.primary
+            visible: root.reportRows === null && (!!root.operation?.confirm || values.count > 0)
+            enabled: !request.busy
+            onClicked: root.submit()
         }
     }
 }

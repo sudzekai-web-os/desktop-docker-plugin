@@ -1,145 +1,103 @@
+pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Window
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
-import linctrl
+import linctrl_desktop
 import "../api"
 import "../DockerOperations.js" as Api
 
 ColumnLayout {
     id: root
+    property var webClient: null
     required property string resource
     required property var identify
     required property var unpack
     required property var describe
     required property var actions
-    required property var createAction
+    property var createAction: null
     property var extraAction: null
+    property var toolbarActions: []
+    property string createLabel: ""
+    property var rowLabel: item => item.Name || identify(item)
+    property var rowDescription: item => item.Driver || ""
+    property var inspectionPath: item => "/docker/" + Api.resource(resource, identify(item))
     property var entries: []
-    property string selected: ""
-    property var details: null
-
-    DockerClient { id: request }
-
+    property int shownCount: 40
+    readonly property bool administrator: webClient?.server?.session.role === "Administrator"
+    readonly property var filtered: entries.filter(item => (rowLabel(item) + " " + rowDescription(item)).toLowerCase().includes(search.text.trim().toLowerCase()))
+    signal createRequested()
+    spacing: 10
+    DockerClient { id: request; webClient: root.webClient }
     function load() {
-        request.send("GET", "/docker/" + resource, {}, data => {
-            entries = unpack(data)
-            if (entries.some(item => identify(item) === selected))
-                inspect(selected)
-            else {
-                selected = ""
-                details = null
-            }
-        })
+        request.send("GET", "/docker/" + resource, null, data => { root.entries = root.unpack(data); root.shownCount = 40; });
     }
-
-    function inspect(id) {
-        selected = id
-        details = null
-        request.send("GET", "/docker/" + Api.resource(resource, id), {}, data => details = data)
+    function available(operations) { return operations.filter(operation => root.administrator || operation.readOnly); }
+    function inspect(item) {
+        dialog.openOperation({ title: root.rowLabel(item), readOnly: true,
+            request: () => ({method: "GET", path: root.inspectionPath(item), body: null}), report: root.describe });
     }
-
     Component.onCompleted: load()
-
-    RowLayout {
-        AppIconButton {
-            glyph: Qt.resolvedUrl("../icons/arrow-clockwise.svg")
-            caption: "Обновить список"
-            enabled: !request.busy
-            onClicked: root.load()
-        }
-        AppIconButton {
-            glyph: Qt.resolvedUrl("../icons/plus-lg.svg")
-            caption: root.createAction.title
-            primary: true
-            enabled: !request.busy
-            onClicked: dialog.openOperation(root.createAction)
-        }
-        DefaultButton {
-            visible: root.extraAction !== null
-            text: root.extraAction?.title || ""
-            enabled: !request.busy
-            onClicked: dialog.openOperation(root.extraAction)
-        }
-    }
-
-    AppText {
+    AppTextInput {
+        id: search
         Layout.fillWidth: true
-        visible: request.error !== ""
-        text: request.error
-        textFormat: Text.PlainText
-        color: Theme.palette.accent
+        placeholderText: "Поиск…"
+        onTextChanged: { root.shownCount = 40; list.positionViewAtBeginning(); }
     }
-
-    ResizableSplit {
-        id: split
+    Flow {
+        Layout.fillWidth: true
+        Layout.preferredHeight: childrenRect.height
+        spacing: 8
+        AppButton { text: "Обновить"; elementStyle: Styles.currentTheme.button.secondary; enabled: !request.busy; onClicked: root.load() }
+        AppButton {
+            text: root.createAction?.title || root.createLabel
+            visible: root.administrator && (!!root.createAction || root.createLabel.length > 0)
+            elementStyle: Styles.currentTheme.button.secondary
+            onClicked: { if (root.createAction) dialog.openOperation(root.createAction); else root.createRequested(); }
+        }
+        AppButton { text: root.extraAction?.title || ""; visible: root.administrator && !!root.extraAction; elementStyle: Styles.currentTheme.button.secondary; onClicked: dialog.openOperation(root.extraAction) }
+        AppButton {
+            id: toolbar
+            text: "Действия"
+            visible: root.available(root.toolbarActions).length > 0
+            elementStyle: Styles.currentTheme.button.secondary
+            onClicked: toolbarMenu.popup(toolbar)
+        }
+    }
+    DockerActionMenu { id: toolbarMenu; operations: root.available(root.toolbarActions); onChosen: operation => dialog.openOperation(operation) }
+    AppText { Layout.fillWidth: true; visible: text.length > 0; text: request.error; textFormat: Text.PlainText; wrapMode: Text.Wrap }
+    ListView {
+        id: list
         Layout.fillWidth: true
         Layout.fillHeight: true
-
-        AppCard {
-            SplitView.fillWidth: true
-            ListView {
-                anchors.fill: parent
-                anchors.margins: 8
-                clip: true
-                spacing: 4
-                model: root.entries
-                delegate: DefaultButton {
-                    required property var modelData
-                    width: ListView.view.width
-                    text: modelData.Name
-                    selected: root.identify(modelData) === root.selected
-                    enabled: !request.busy
-                    onClicked: root.inspect(root.identify(modelData))
-                }
-                ScrollBar.vertical: ScrollBar {}
-            }
-            AppText {
-                anchors.centerIn: parent
-                visible: root.entries.length === 0
-                text: request.busy ? "Загрузка…" : "Нет записей"
-            }
-        }
-
-        AppCard {
-            SplitView.minimumWidth: split.minimumPanelWidth
-            SplitView.maximumWidth: split.maximumPanelWidth
-            SplitView.preferredWidth: Math.max(split.minimumPanelWidth, Math.floor(split.width * 0.42))
-
-            ColumnLayout {
-                anchors.fill: parent
-                anchors.margins: 12
+        clip: true
+        spacing: 10
+        model: root.filtered.slice(0, root.shownCount)
+        function revealMore() { if (atYEnd && root.shownCount < root.filtered.length) root.shownCount += 40; }
+        onAtYEndChanged: revealMore()
+        onContentHeightChanged: Qt.callLater(revealMore)
+        delegate: AppCard {
+            id: card
+            required property var modelData
+            width: list.width
+            contentItem: ColumnLayout {
+                AppSubHeading { Layout.fillWidth: true; text: root.rowLabel(card.modelData); textFormat: Text.PlainText; wrapMode: Text.Wrap }
+                AppText { Layout.fillWidth: true; text: root.rowDescription(card.modelData); visible: text.length > 0; textFormat: Text.PlainText; wrapMode: Text.Wrap; elementStyle: Styles.currentTheme.text.muted }
                 RowLayout {
-                    Layout.fillWidth: true
-                    AppText {
-                        Layout.fillWidth: true
-                        font.bold: true
-                        textFormat: Text.PlainText
-                        elide: Text.ElideRight
-                        text: root.details?.Name || "Выберите запись"
-                    }
-                    AppIconButton {
-                        glyph: Qt.resolvedUrl("../icons/three-dots.svg")
-                        caption: "Действия"
-                        visible: root.details !== null
-                        enabled: !request.busy
-                        onClicked: menu.open()
-                        DockerActionMenu {
-                            id: menu
-                            operations: root.selected ? root.actions(root.selected) : []
-                            onChosen: operation => dialog.openOperation(operation)
-                        }
+                    AppButton { text: "Подробнее"; elementStyle: Styles.currentTheme.button.secondary; onClicked: root.inspect(card.modelData) }
+                    AppButton {
+                        id: actionButton
+                        text: "Действия"
+                        visible: root.available(root.actions(root.identify(card.modelData), card.modelData)).length > 0
+                        elementStyle: Styles.currentTheme.button.secondary
+                        onClicked: { menu.operations = root.available(root.actions(root.identify(card.modelData), card.modelData)); menu.popup(actionButton); }
                     }
                 }
-                DockerReport {
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    visible: root.details !== null
-                    rows: root.details ? root.describe(root.details) : []
-                }
-                Item { Layout.fillHeight: true; visible: root.details === null }
             }
         }
+        ScrollBar.vertical: ScrollBar {}
+        AppText { anchors.centerIn: parent; visible: list.count === 0; text: request.busy ? "Загрузка…" : "Нет записей" }
     }
-
-    DockerActionDialog { id: dialog; onCompleted: root.load() }
+    DockerActionMenu { id: menu; onChosen: operation => dialog.openOperation(operation) }
+    DockerActionDialog { id: dialog; transientParent: root.Window.window; webClient: root.webClient; onCompleted: root.load() }
 }

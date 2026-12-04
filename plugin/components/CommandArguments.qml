@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
-import linctrl
+import linctrl_desktop
 
 ColumnLayout {
     id: root
@@ -25,7 +25,7 @@ ColumnLayout {
 
     ListModel { id: argumentsModel }
 
-    AppField {
+    AppTextInput {
         id: command
         Layout.fillWidth: true
         placeholderText: "Команда (необязательно), например sleep"
@@ -33,18 +33,20 @@ ColumnLayout {
     RowLayout {
         Layout.fillWidth: true
         AppText { Layout.fillWidth: true; text: "Аргументы команды"; font.bold: true }
-        AppIconButton {
-            glyph: Qt.resolvedUrl("../icons/plus-lg.svg")
-            caption: "Добавить аргумент"
+        AppButton {
+            elementStyle: Styles.currentTheme.button.secondary
+            text: "Добавить аргумент"
             onClicked: argumentsModel.append({ argumentName: "", argumentValue: "" })
         }
     }
     AppText {
         Layout.fillWidth: true
-        color: Theme.palette.muted
+        elementStyle: Styles.currentTheme.text.muted
+        wrapMode: Text.Wrap
         text: "Для флага укажите название, например --timeout. Для позиционного аргумента заполните только значение."
     }
     ScrollView {
+        id: scroll
         Layout.fillWidth: true
         Layout.preferredHeight: Math.min(150, argumentsRows.implicitHeight)
         visible: argumentsModel.count > 0
@@ -53,7 +55,7 @@ ColumnLayout {
 
         ColumnLayout {
             id: argumentsRows
-            width: parent.width
+            width: scroll.availableWidth
 
             Repeater {
                 model: argumentsModel
@@ -63,21 +65,21 @@ ColumnLayout {
                     required property string argumentName
                     required property string argumentValue
 
-                    AppField {
+                    AppTextInput {
                         Layout.fillWidth: true
                         text: argumentRow.argumentName
                         placeholderText: "Название"
                         onTextEdited: argumentsModel.setProperty(argumentRow.index, "argumentName", text)
                     }
-                    AppField {
+                    AppTextInput {
                         Layout.fillWidth: true
                         text: argumentRow.argumentValue
                         placeholderText: "Значение"
                         onTextEdited: argumentsModel.setProperty(argumentRow.index, "argumentValue", text)
                     }
-                    AppIconButton {
-                        glyph: Qt.resolvedUrl("../icons/x-lg.svg")
-                        caption: "Удалить аргумент"
+                    AppButton {
+            elementStyle: Styles.currentTheme.button.secondary
+                        text: "Удалить аргумент"
                         onClicked: argumentsModel.remove(argumentRow.index)
                     }
                 }

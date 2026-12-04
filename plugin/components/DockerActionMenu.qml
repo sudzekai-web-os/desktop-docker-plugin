@@ -1,26 +1,28 @@
+pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Layouts
 import QtQuick.Controls.Basic
-import QtQml.Models
-import linctrl
+import linctrl_desktop
 
-Menu {
+AppPopup {
     id: root
     property var operations: []
     signal chosen(var operation)
-
-    width: 240
-    padding: 4
-    background: AppCard {}
-
-    Instantiator {
-        model: root.operations
-        delegate: AppMenuItem {
-            required property var modelData
-            text: modelData.title
-            enabled: modelData.enabled !== false
-            onTriggered: root.chosen(modelData)
+    width: 290
+    focus: true
+    borderWidth: 1
+    borderColor: Styles.currentTheme.borderColor
+    contentItem: ColumnLayout {
+        spacing: 4
+        Repeater {
+            model: root.operations
+            delegate: AppButton {
+                required property var modelData
+                Layout.fillWidth: true
+                text: modelData.title
+                enabled: modelData.enabled !== false
+                onClicked: { root.close(); root.chosen(modelData); }
+            }
         }
-        onObjectAdded: (index, item) => root.insertItem(index, item)
-        onObjectRemoved: (index, item) => root.removeItem(item)
     }
 }
